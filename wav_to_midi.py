@@ -1,4 +1,8 @@
-# takes a monophonic wav file and outputs a midi file with the corresponding track
+# takes any number of monophonic wav files and outputs a midi file with the
+# corresponding tracks
+# usage: python wav_to_midi.py [input any number of monophonic wav tracks] [output filename you want]
+# e.g.,
+# python wav_to_midi.py data/Separated\ Tracks/DuckTales/093_DuckTales_06_07TheMoon_Track1.wav data/Separated\ Tracks/DuckTales/093_DuckTales_06_07TheMoon_Track2.wav duck-tales-1and2.mid
 
 import sys
 import os
