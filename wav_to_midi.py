@@ -11,12 +11,14 @@ import librosa
 import mido
 from mido import Message, MidiFile, MidiTrack
 
-FRAME_LENGTH = 2048
-HOP_LENGTH = 256
+FRAME_LENGTH = 1024
+HOP_LENGTH = 128
 
 # chiptune pitch_detection functions for the different NESMDB tracks
-# tracks are constrained to notes in [21Hz, 108Hz]
-def pitch_detection(x, srate, fmin=librosa.midi_to_hz(21), fmax=librosa.midi_to_hz(108), output_midi=False):
+# tracks are constrained to midi notes in [21, 108]
+# pulse generators can only go as low as note 32, triangle can go to 21
+# going to 32 allows for more fine-grain pitch detection, but can lose lower notes
+def pitch_detection(x, srate, fmin=librosa.midi_to_hz(32), fmax=librosa.midi_to_hz(108), output_midi=False):
     f0s, voiced_flags, voiced_probs = librosa.pyin(
         x, sr=srate, fmin=fmin, fmax=fmax,
         frame_length=FRAME_LENGTH, hop_length=HOP_LENGTH)
