@@ -11,15 +11,20 @@ import librosa
 import mido
 from mido import Message, MidiFile, MidiTrack
 
+FRAME_LENGTH = 2048
+HOP_LENGTH = 256
+
 # chiptune pitch_detection functions for the different NESMDB tracks
 # tracks are constrained to notes in [21Hz, 108Hz]
-def pitch_detection(x, srate, fmin=librosa.midi_to_hz(21), fmax=librosa.midi_to_hz(108), output_midi = False):
-    f0s, voiced_flags, voiced_probs = librosa.pyin(x, sr=srate, fmin=fmin, fmax=fmax)
+def pitch_detection(x, srate, fmin=librosa.midi_to_hz(21), fmax=librosa.midi_to_hz(108), output_midi=False):
+    f0s, voiced_flags, voiced_probs = librosa.pyin(
+        x, sr=srate, fmin=fmin, fmax=fmax,
+        frame_length=FRAME_LENGTH, hop_length=HOP_LENGTH)
     # timestamps for sonification
-    times = librosa.times_like(f0s, sr=srate)
+    times = librosa.times_like(f0s, sr=srate, hop_length=HOP_LENGTH)
     f0s = np.nan_to_num(f0s)
     if output_midi:
-        f0s[f0s != 0] = np.rint(librosa.hz_to_midi(f0s[f0s != 0])) # round because midi is int only
+        f0s[f0s != 0] = np.rint(librosa.hz_to_midi(f0s[f0s != 0]))
     return f0s, times
 
 
@@ -71,7 +76,7 @@ def main() -> int:
         # get midi pitches and timing
         midi_pitches, pitch_times = pitch_detection(wav_input, srate, output_midi=True)
         # get onsets
-        est_onsets = librosa.onset.onset_detect(y=wav_input, sr=srate, units='time')
+        est_onsets = librosa.onset.onset_detect(y=wav_input, sr=srate, units='time', hop_length=HOP_LENGTH)
         # use onsets and pitches to create track and append it
         new_track = pitches_to_midi_track(midi_pitches, pitch_times, est_onsets, midi_output)
         midi_output.tracks.append(new_track)
