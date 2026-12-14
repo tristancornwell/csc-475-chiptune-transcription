@@ -29,36 +29,47 @@ def pitch_detection(x, srate, fmin=librosa.midi_to_hz(32), fmax=librosa.midi_to_
         f0s[f0s != 0] = np.rint(librosa.hz_to_midi(f0s[f0s != 0]))
     return f0s, times
 
-def pitches_to_midi_track(midi_pitches, times, onsets, mid, tempo=500000, min_frames=2) -> MidiTrack:
+def segment_notes(pitches, onsets, min_frames=5, retrigger_guard=10):
+    # get indexes of pitch changes
+    edges = np.flatnonzero(np.diff(pitches)) + 1
+    # pad start and end to avoid clipping
+    edges = np.concatenate(([0], edges, [len(pitches)]))
+
+    notes = []
+    # loop over all segments where pitch doesn't change
+    for start, end in zip(edges[:-1], edges[1:]):
+        # skip rests and very short notes (assume to be glitches/noise)
+        if pitches[start] == 0 or end - start < min_frames:
+            continue
+        cuts = [start]
+        # add cuts to segment if onset within [start + retrigger_guard, end - retrigger_guard)
+        for onset in onsets:
+            # use retrigger_guard to avoid onsets very close to start/end bound
+            if onset - cuts[-1] >= retrigger_guard and end - onset >= retrigger_guard:
+                cuts.append(onset)
+        cuts.append(end)
+        # add all notes within the same pitch segment
+        notes += [(int(start_frame), int(end_frame), int(pitches[start])) for start_frame, end_frame in zip(cuts[:-1], cuts[1:])]
+    return notes
+
+def pitches_to_midi_track(midi_pitches, times, onsets, mid, tempo=500000) -> MidiTrack:
     track = MidiTrack()
     # default tempo is 500000 = 120 BPM
     track.append(mido.MetaMessage('set_tempo', tempo=tempo, time=0))
 
-    # manual conversion to ticks
-    ticks_per_beat = mid.ticks_per_beat
-    bpm = mido.tempo2bpm(tempo)
-    def sec_to_ticks(sec):
-        beats = sec * (bpm / 60.0)
-        return int(round(beats * ticks_per_beat))
+    frame_sec = times[1] - times[0]
 
-    # avoid clipping last note near end of track
-    onsets = np.unique(np.concatenate((onsets, [times[-1]])))
+    # use frames instead of seconds
+    def frame_to_ticks(frame):
+        return int(round(mido.second2tick(frame * frame_sec, mid.ticks_per_beat, tempo)))
 
-    last_event_time = 0.0
-    for start_time, end_time in zip(onsets[:-1], onsets[1:]):
-        in_segment = (times >= start_time) & (times < end_time)
-        voiced = midi_pitches[in_segment]
-        voiced = voiced[voiced > 0]
-        # ignore rests (and really short notes iff min_frames > 1)
-        if len(voiced) < min_frames:
-            continue
-        # assign most common pitch in the segment
-        pitch = int(np.bincount(voiced.astype(int)).argmax())
-        track.append(Message('note_on', note=pitch, velocity=10,
-                             time=sec_to_ticks(start_time - last_event_time)))
-        track.append(Message('note_off', note=pitch, velocity=0,
-                             time=sec_to_ticks(end_time - start_time)))
-        last_event_time = end_time
+    last_tick = 0
+    # add new notes on pitch changes, and split sequential same-pitch notes using onsets
+    for start, end, pitch in segment_notes(midi_pitches, onsets):
+        on, off = frame_to_ticks(start), frame_to_ticks(end)
+        track.append(Message('note_on', note=pitch, velocity=10, time=on - last_tick))
+        track.append(Message('note_off', note=pitch, velocity=0, time=off - on))
+        last_tick = off
     return track
 
 def main() -> int:
@@ -79,7 +90,7 @@ def main() -> int:
         # get midi pitches and timing
         midi_pitches, pitch_times = pitch_detection(wav_input, srate, output_midi=True)
         # get onsets
-        est_onsets = librosa.onset.onset_detect(y=wav_input, sr=srate, units='time', hop_length=HOP_LENGTH)
+        est_onsets = librosa.onset.onset_detect(y=wav_input, sr=srate, units='frames', hop_length=HOP_LENGTH)
         # use onsets and pitches to create track and append it
         new_track = pitches_to_midi_track(midi_pitches, pitch_times, est_onsets, midi_output)
         midi_output.tracks.append(new_track)
