@@ -1,37 +1,70 @@
-#Nov. 9th, 2026
+#Dec. 7th, 2026
 #Ryan N.
 #V01016168
 
 
-import librosa
-import numpy as np
-import scipy as sp
-import mir_eval
+
 import music21 as m21
-import mido
-from music21.audioSearch import quarterLengthEstimation
 from music21 import *
 from collections import defaultdict
 import copy
 
-#Changes the provided MIDI file into a Music21 Score representation,
+
+
+
+
+
+#Changes the provided MIDI file into a Music21 Score,
 #Identifying down to 64th notes
 def midi_to_score(midi):
     return m21.converter.parse(midi, quantizePost=True, quarterLengthDivisors=(4, 8, 16, 32))
 
 
-#Set the filename for the target MIDI file, use mido
-#To create a MidiFile object for easy access
-#Hand the MidiFile off to become a Music21 score (and set the 'Too Fast' flag to false)
-filename = "Kirby's Adventure.mid"
-midi = mido.MidiFile(filename)
-score = midi_to_score(filename)
-#too_fast = False
 
 
 
-#This function investigates a given measure of a Music21 score, and checks to see
-#Whether the measure contains many unnecessary notes in quick succession, that can
+
+#Assign names and clefs to each part
+def set_clef(score):
+
+    for i, part in enumerate(score.parts, start=1):
+
+        part.partName = f"Part {i}"
+
+        #Collect pitches in the cur part
+        pitches = [n.pitch.midi for n in part.recurse().notes if isinstance(n, note.Note)]
+
+        if not pitches:
+            continue
+
+        #Calculate avg pitch
+        avg_pitch = sum(pitches) / len(pitches)
+
+        #Choose clef based on register
+        if avg_pitch < 61:  #Below middle C
+            new_clef = clef.BassClef()
+
+        else:
+            new_clef = clef.TrebleClef()
+
+        #Remove cur clefs
+        for measure in part.getElementsByClass("Measure"):
+            for cur_clef in list(measure.getElementsByClass(clef.Clef)):
+                measure.remove(cur_clef)
+
+        #Insert new clef at the beginning
+        first_measure = part.getElementsByClass("Measure").first()
+
+        if first_measure is not None:
+            first_measure.insert(0, new_clef)
+
+
+
+
+
+
+#Investigates a given measure of a Music21 score, and checks to see
+#Whether the measure contains unnecessary notes in quick succession, that can
 #potentially be combined on the sheet music into a more readable form
 def analyze_measure(measure, min_dur=0.125):
 
@@ -55,9 +88,11 @@ def analyze_measure(measure, min_dur=0.125):
 
 
 
-#Takes a list of notes, and compares them to a given note duration
+
+
+#Takes a list of notes, and compares them to a given duration
 #That we'd like to stay under for practical playing purposes (per sheet music)
-#Not necessarily oscillation, but notes in rapid succession
+#Not necessarily 'oscillation', but notes in rapid succession
 def detect_oscillation(notes, min_duration=0.25):
 
     #Return no notes in quick succession, if there are less than 4 notes in the measure
@@ -79,15 +114,14 @@ def detect_oscillation(notes, min_duration=0.25):
 
 
 
+
+
+
 #Takes a measure, and finds the specific portions that contain notes in rapid succession
 def find_oscillations(measure, window_size=8, min_size=4):
 
     #Sets notes to contain each note element within the measure
     notes = list(measure.recurse().getElementsByClass(note.Note))
-
-    #Declare too_fast, for updating if we determine there are notes too fast to be player
-    #And thus, to be combined on the sheet music
-    global too_fast
 
     #Prepare list of oscillations and set i to 0 for use in a loop
     oscillations = []
@@ -108,7 +142,6 @@ def find_oscillations(measure, window_size=8, min_size=4):
             #'oscillations' in quick succession, increments the length of notes
             #considered by the window length, and sets our found flag, and breaks the loop
             if detect_oscillation(sect):
-                too_fast = True
                 oscillations.append(sect)
                 i += win
                 found = True
@@ -120,6 +153,8 @@ def find_oscillations(measure, window_size=8, min_size=4):
 
     #We return any oscillations we've found
     return oscillations
+
+
 
 
 
@@ -145,7 +180,6 @@ def dominant_pitch(notes):
 
     #Return the most frequently played note in the list
     return max(note_durs, key=note_durs.get)
-
 
 
 
@@ -209,38 +243,9 @@ def simplify_measure(measure):
 
 
 
-
-
-
-#Create a deepcopy of the score object to freely test and edit without altering the original score.
-simplified_score = copy.deepcopy(score)
-
-#Test section, utilized to print out the measure details before and after their simplification
-for part in simplified_score.parts:
-    for measure in part.getElementsByClass(m21.stream.Measure):
-
-        before = analyze_measure(measure)
-
-        simplify_measure(measure)
-
-        after = analyze_measure(measure)
-
-        print(f"Measure {measure.number}")
-        print("Before:", before)
-        print("After:", after)
-
-
-
-
-
-
-#The focus here was to clean and consolidate rests in the ultimate XML file
-# it has only been partially successful
-#    max_gap: Maximum gap to absorb, in quarter lengths.
-#             0.125 = 32nd note
-#             0.25  = 16th note
-#             0.5   = 8th note
-#Returns a new - cleaned - score
+#The focus here is to clean and consolidate rests in the final .xml file
+#max_gap: Maximum gap to absorb, in quarter lengths.
+#0.125 = 32nd notes
 def clean_midi_rests(score, max_gap=0.125, extend_notes=True):
 
     #Copy the score, so as to not alter the original data
@@ -301,14 +306,168 @@ def clean_midi_rests(score, max_gap=0.125, extend_notes=True):
 
 
 
-#Cleans the unnecessary rests out of the score
+
+
+#Finds existing time signature, or assigns a best estimate
+def set_time_sig(score, default="4/4"):
+
+    score = copy.deepcopy(score)
+    existing_ts = list(score.recurse().getElementsByClass(meter.TimeSignature))
+
+    #Use existing time sig if found
+    if existing_ts:
+        ts_string = existing_ts[0].ratioString
+
+    #Assign estimated time sig if not found
+    else:
+        ts_string = est_time_sig(score, default=default)
+
+    ts = meter.TimeSignature(ts_string)
+    parts = list(score.parts)
+
+    if parts:
+        for part in parts:
+            measures = list(part.getElementsByClass(stream.Measure))
+
+            if measures:
+                #Assign to first measure
+                measures[0].timeSignature = copy.deepcopy(ts)
+
+            else:
+                #If not measured yet, insert at the beginning
+                part.insert(0, copy.deepcopy(ts))
+
+    else:
+        #For a Score without 'parts'
+        score.insert(0, copy.deepcopy(ts))
+
+    return score, ts_string
+
+
+
+
+
+
+#Estimate time sig via note distribution
+def est_time_sig(score, default="4/4"):
+
+    #Note onset info
+    notes = list(score.recurse().notes)
+    if not notes:
+        return default
+    tot_dur = score.highestTime
+
+    #Prep time signature info
+    signatures  = ["2/4", "3/4", "4/4", "5/4", "6/4", "3/8", "6/8", "9/8", "12/8"]
+    best_sig = default
+    best_score = float("inf")
+
+    #Loop through and compare signature options by how cleanly they resolve into their given measures
+    for sig in signatures:
+
+        ts = meter.TimeSignature(sig)
+        measure_len = ts.barDuration.quarterLength
+
+        #Remainder / Extra duration beyond the final measure
+        remainder = tot_dur % measure_len
+
+        #Prioritize signatures that divide cleanly
+        remainder_penalty = min(remainder, measure_len - remainder)
+
+        #Prioritize most common signatures for readability
+        preference_penalty = {"4/4": 0.00, "3/4": 0.05, "2/4": 0.10, "6/8": 0.10, "5/4": 0.20, "3/8": 0.20, "6/4": 0.25, "9/8": 0.25, "12/8": 0.30,}.get(sig, 0.5)
+        score_val = (remainder_penalty + preference_penalty)
+
+        #Update the best option if the current option is better
+        if score_val < best_score:
+            best_score = score_val
+            best_sig = sig
+
+    return best_sig
+
+
+
+
+
+
+#Estimates and applies the best key signature for the given score
+def set_key_sig(score):
+
+    #Identifies the most likely key & converts to a signature
+    est_key = score.analyze('key')
+    key_sig = key.KeySignature(est_key.sharps)
+
+    #Applies the key signature to each part
+    for part in score.parts:
+        measures = part.getElementsByClass("Measure")
+
+        if measures:
+            first_measure = measures[0]
+
+            #Remove current signature
+            for cur in list(first_measure.getElementsByClass(key.KeySignature)):
+                first_measure.remove(cur)
+
+            #Insert the estimated signature
+            first_measure.insert(0, key_sig)
+
+        #Insert at beginning if not yet measured
+        else:
+            part.insert(0, key_sig)
+
+    #Modify accidentals to match new key
+    score.makeAccidentals(inPlace=True)
+    return
+
+
+
+
+
+
+
+
+
+
+#Set the filename for the target MIDI file, use mido
+#To create a MidiFile object for easy access
+#Hand the MidiFile off to become a Music21 score
+filename = "yoshis-cookie123-medfilt.mid"
+score = midi_to_score(filename)
+
+#Write an .xml of the score file
+score.write('musicxml', fp='Yoshi-Original.xml')
+
+#Give the score a title
+score.metadata = metadata.Metadata()
+score.metadata.title = "Yoshi's Cookie Transcription"
+score.metadata.composer = " "
+
+#Set the time signature
+score, time_sig = set_time_sig(score)
+
+#Set the key
+set_key_sig(score)
+
+#Clean up unnecessary rests
 cleaned = clean_midi_rests(score, max_gap=0.125, extend_notes=True)
 
-#Write an XML of the cleaned file
-cleaned.write("musicxml", fp="cleaned_score.musicxml")
+#Estimate and set clefs
+set_clef(cleaned)
 
-#Write an XML of the score file
-score.write('musicxml', fp='Kirby!.xml')
+#Was initially intended to simplify unnecessarily rapid notes across the song
+#Further attempts and investigation have revealed that any forms of this process
+#Diminish the accuracy of the note timings, and fundamentally alter the song
+#for part in cleaned.parts:
+#    for measure in part.getElementsByClass("Measure"):
+#        simplify_measure(measure)
+
+#Write an XML of the cleaned file
+cleaned.write("musicxml", fp="Yoshi-Cleaned.xml")
+
+
+
+
+
 
 
 
