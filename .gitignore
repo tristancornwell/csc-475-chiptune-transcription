@@ -1,2 +1,6 @@
 # pyenv version file
 .python-version
+
+**/*.png
+.vscode
+**/__pycache__/
