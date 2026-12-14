@@ -19,18 +19,18 @@
     </scaling>
   </defaults>
   <part-list>
-    <score-part id="P2d31fc64951560677cd5648ee2501cb6">
+    <score-part id="P5f512603cb63c48c38947c6b3d390df8">
       <part-name />
     </score-part>
-    <score-part id="P02fb953b367463bc45413c37d3d82969">
+    <score-part id="P6ce6e7c2548877e21be9585667f32fd5">
       <part-name />
     </score-part>
-    <score-part id="Pc772ad47e35e34a875d58f4de4f361c4">
+    <score-part id="P3c2889f0aafbd01f0a710296e2122457">
       <part-name />
     </score-part>
   </part-list>
   <!--=========================== Part 1 ===========================-->
-  <part id="P2d31fc64951560677cd5648ee2501cb6">
+  <part id="P5f512603cb63c48c38947c6b3d390df8">
     <!--========================= Measure 1 ==========================-->
     <measure implicit="no" number="1">
       <attributes>
@@ -4687,7 +4687,7 @@
     </measure>
   </part>
   <!--=========================== Part 2 ===========================-->
-  <part id="P02fb953b367463bc45413c37d3d82969">
+  <part id="P6ce6e7c2548877e21be9585667f32fd5">
     <!--========================= Measure 1 ==========================-->
     <measure implicit="no" number="1">
       <attributes>
@@ -9966,7 +9966,7 @@
     </measure>
   </part>
   <!--=========================== Part 3 ===========================-->
-  <part id="Pc772ad47e35e34a875d58f4de4f361c4">
+  <part id="P3c2889f0aafbd01f0a710296e2122457">
     <!--========================= Measure 1 ==========================-->
     <measure implicit="no" number="1">
       <attributes>

@@ -44,6 +44,9 @@ def set_clef(score):
         if avg_pitch < 61:  #Below middle C
             new_clef = clef.BassClef()
 
+        elif avg_pitch > 84:
+            new_clef = clef.Treble8vaClef()
+
         else:
             new_clef = clef.TrebleClef()
 
@@ -63,43 +66,15 @@ def set_clef(score):
 
 
 
-#Investigates a given measure of a Music21 score, and checks to see
-#Whether the measure contains unnecessary notes in quick succession, that can
-#potentially be combined on the sheet music into a more readable form
-def analyze_measure(measure, min_dur=0.125):
-
-    #Load events with each note and rest in the given measure
-    events = list(measure.recurse().notesAndRests)
-
-    #Load with all notes shorter than the minimum duration provided
-    notes = [n for n in events if isinstance(n, (note.Note, chord.Chord)) and float(n.duration.quarterLength) < min_dur]
-
-    #Load with all rests shorter than the minimum duration provided
-    rests = [r for r in events if isinstance(r, note.Rest) and float(r.duration.quarterLength) < min_dur]
-
-    #Total number of rests and notes in the measure
-    total = len(events)
-
-    #Return the measure number, total notes and rest vs. short notes and short rests, and a ratio of how many notes in the measure are
-    #quicker/closer than we'd like them to be.
-    return {"measure": measure.number, "total_events": total, "short_notes": len(notes), "short_rests": len(rests), "complexity_ratio":
-        ((len(notes) + len(rests)) / total if total else 0)}
-
-
-
-
-
-
 #Takes a list of notes, and compares them to a given duration
 #That we'd like to stay under for practical playing purposes (per sheet music)
-#Not necessarily 'oscillation', but notes in rapid succession
-def detect_oscillation(notes, min_duration=0.25):
+def detect_rapid_notes(notes, min_duration=0.125):
 
     #Return no notes in quick succession, if there are less than 4 notes in the measure
     if len(notes) < 4:
         return False
 
-    #Return no notes in quick succession, if the given notes aren't note objects (rests or chords)
+    #Return no notes in quick succession, if the given 'notes' aren't note objects (rests or chords)
     if not all(isinstance(n, note.Note) for n in notes):
         return False
 
@@ -118,31 +93,29 @@ def detect_oscillation(notes, min_duration=0.25):
 
 
 #Takes a measure, and finds the specific portions that contain notes in rapid succession
-def find_oscillations(measure, window_size=8, min_size=4):
+def find_rapid_notes(measure, window_size=8, min_size=4):
 
-    #Sets notes to contain each note element within the measure
+    #Sets notes to contain each note element within the measure provided
     notes = list(measure.recurse().getElementsByClass(note.Note))
 
-    #Prepare list of oscillations and set i to 0 for use in a loop
-    oscillations = []
+    rapid = []
     i = 0
 
-    #Loop until we've considered every note, and initialize a found flag to false
+    #Loop until we've considered every note
     while i < len(notes):
         found = False
 
-        #Loop through a window of 8 notes, down to a frame of 4 notes
+        #Loop through windows of 8 notes
         for win in range(min(window_size, len(notes) - i), min_size - 1, -1):
 
             #Load with a sub-list of notes
             sect = notes[i:i + win]
 
-            #If our detect oscillation function returns true, sets
-            #our too fast flag, adds the section to the list of
-            #'oscillations' in quick succession, increments the length of notes
-            #considered by the window length, and sets our found flag, and breaks the loop
-            if detect_oscillation(sect):
-                oscillations.append(sect)
+            #Adds the section to our list of rapid notes
+            #and increments the length of the notes
+            #considered by the window, sets our found flag, and breaks the loop
+            if detect_rapid_notes(sect):
+                rapid.append(sect)
                 i += win
                 found = True
                 break
@@ -151,8 +124,7 @@ def find_oscillations(measure, window_size=8, min_size=4):
         if not found:
             i += 1
 
-    #We return any oscillations we've found
-    return oscillations
+    return rapid
 
 
 
@@ -162,19 +134,18 @@ def find_oscillations(measure, window_size=8, min_size=4):
 #Takes a given list of notes, and returns the dominant pitch among them
 def dominant_pitch(notes):
 
-    #Initializes a dict to count amount of each note
     note_durs = defaultdict(float)
 
     #Loop through each note
     for n in notes:
 
-        #If n is a Note element (not a chord or a rest), adds the
-        # duration of the note to the dictionary
+        #If n is a Note element (not a chord or a rest), add the
+        #duration of the note to the dictionary
         if n.isNote:
             note_durs[n.pitch.midi] += float(n.duration.quarterLength)
 
 
-    #Returns None of there's no note more dominant than another
+    #Returns None of there's no dominant note
     if not note_durs:
         return None
 
@@ -186,12 +157,12 @@ def dominant_pitch(notes):
 
 
 
-#Replace a detected oscillation section with a shorter simpler notation
-# marking the area as having 'vibrato'
+#Replace a detected rapid section with shorter simpler notation
+#marking the area as having 'vibrato'
 def make_simplified_note(notes, start, end, pitch_midi):
 
     #Set the combined notes to be of the dominant pitch provided
-    combined = note.Note(pitch_midi)
+    combined = notes.Note(pitch_midi)
 
     #Set the duration of the replacement note to cover the span of the 'oscillation'
     combined.duration.quarterLength = end - start
@@ -210,32 +181,29 @@ def make_simplified_note(notes, start, end, pitch_midi):
 #Replace any rapid oscillations in a measure with the dominant note among them
 def simplify_measure(measure):
 
-    #Find the rapid note areas of the given measure
-    oscillations = find_oscillations(measure)
+    rapids = find_rapid_notes(measure)
 
-    #For each set of oscillation notes, find the dominant pitch among them, or proceed if no
-    #dominant pitch is found
-    for notes in oscillations:
+    for notes in rapids:
         pitch = dominant_pitch(notes)
 
         if pitch is None:
             continue
 
-        #Find the beginning and end of the section oscillation
+        #Find the beginning and end of the rapid section
         start = notes[0].getOffsetInHierarchy(measure)
         end = max(n.getOffsetInHierarchy(measure) + float(n.duration.quarterLength) for n in notes)
 
-        #Create the filler note to replace the oscillation found
+        #Create the filler note to replace the rapid section
         filler = make_simplified_note(notes, start, end, pitch)
 
-        #Remove each note from the original oscillation
+        #Remove each note from the original rapid section
         for n in notes:
             measure.remove(n, recurse=True)
 
-        #Insert the filler note at the oscillation's start position
+        #Insert the filler note at the section's start position
         measure.insert(start, filler)
 
-    #Return the measure with any relevant replacements done
+    #Return the measure with any relevant replacements completed
     return measure
 
 
@@ -378,7 +346,7 @@ def est_time_sig(score, default="4/4"):
         preference_penalty = {"4/4": 0.00, "3/4": 0.05, "2/4": 0.10, "6/8": 0.10, "5/4": 0.20, "3/8": 0.20, "6/4": 0.25, "9/8": 0.25, "12/8": 0.30,}.get(sig, 0.5)
         score_val = (remainder_penalty + preference_penalty)
 
-        #Update the best option if the current option is better
+        #Update the overall best if the current best is better
         if score_val < best_score:
             best_score = score_val
             best_sig = sig
@@ -394,6 +362,7 @@ def est_time_sig(score, default="4/4"):
 def set_key_sig(score):
 
     #Identifies the most likely key & converts to a signature
+                                                                    #Didn't get around to comparing sharps vs. flats
     est_key = score.analyze('key')
     key_sig = key.KeySignature(est_key.sharps)
 
@@ -402,14 +371,13 @@ def set_key_sig(score):
         measures = part.getElementsByClass("Measure")
 
         if measures:
-            first_measure = measures[0]
 
             #Remove current signature
-            for cur in list(first_measure.getElementsByClass(key.KeySignature)):
-                first_measure.remove(cur)
+            for cur in list(measures[0].getElementsByClass(key.KeySignature)):
+                measures[0].remove(cur)
 
             #Insert the estimated signature
-            first_measure.insert(0, key_sig)
+            measures[0].insert(0, key_sig)
 
         #Insert at beginning if not yet measured
         else:
@@ -431,15 +399,15 @@ def set_key_sig(score):
 #Set the filename for the target MIDI file, use mido
 #To create a MidiFile object for easy access
 #Hand the MidiFile off to become a Music21 score
-filename = "yoshis-cookie123-medfilt.mid"
+filename = "duck-tales123-medfilt.mid"
 score = midi_to_score(filename)
 
 #Write an .xml of the score file
-score.write('musicxml', fp='Yoshi-Original.xml')
+score.write('musicxml', fp='DuckTales-Original.xml')
 
 #Give the score a title
 score.metadata = metadata.Metadata()
-score.metadata.title = "Yoshi's Cookie Transcription"
+score.metadata.title = "DuckTales Transcription"
 score.metadata.composer = " "
 
 #Set the time signature
@@ -462,11 +430,7 @@ set_clef(cleaned)
 #        simplify_measure(measure)
 
 #Write an XML of the cleaned file
-cleaned.write("musicxml", fp="Yoshi-Cleaned.xml")
-
-
-
-
+cleaned.write("musicxml", fp="DuckTales-Cleaned.xml")
 
 
 
