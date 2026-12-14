@@ -3,10 +3,7 @@ import librosa.display
 import matplotlib.pyplot as plt
 import numpy as np
 
-SOUND_WAV = "data/093_DuckTales_06_07TheMoon.wav"
-# SOUND_WAV = r"data\191_Kirby_sAdventure_41_42KirbysDreamLandTitleScreen.wav"
-# SOUND_WAV = r"data\394_Yoshi_sCookie_07_081PMusicTypeD.wav"
-TEMPO_AC_SIZE = 8.0
+TEMPO_AC_SIZE = 8
 
 
 def get_change_points(values, sr, hop_length=512):
@@ -91,8 +88,14 @@ def get_tempo(
             if start > 0 and end == len(tempo) or (end < len(tempo) - 1 and rounded_tempo[start - 1] == rounded_tempo[end + 1]):
                 stabilized_tempo[start:end] = stabilized_tempo[start - 1]
         start = end
+    
+        stabilized_tempo_changes = get_change_points(
+        [round(float(value), 2) for value in stabilized_tempo],
+        sr=sr,
+        hop_length=hop_length,
+    )
         
-    return stabilized_tempo, tempo
+    return stabilized_tempo, tempo, stabilized_tempo_changes
 
 
 def get_time_signature(
@@ -147,15 +150,25 @@ def get_time_signature(
         end += 1
     if end < len(time_signatures) and end - start < librosa.time_to_frames(1.0, sr=sr, hop_length=hop_length):
         time_signatures[start:end] = time_signatures[end + 1]
+        
+    meter_changes = get_change_points(
+        [(beats, denominator) for beats, denominator in time_signatures],
+        sr=sr,
+        hop_length=hop_length,
+    )
     
-    return time_signatures, metrogram
+    return time_signatures, metrogram, meter_changes
 
 
 def main():
+    # SOUND_WAV = "data/093_DuckTales_06_07TheMoon.wav"
+    # SOUND_WAV = r"data\191_Kirby_sAdventure_41_42KirbysDreamLandTitleScreen.wav"
+    SOUND_WAV = r"data\394_Yoshi_sCookie_07_081PMusicTypeD.wav"
     y, sr = librosa.load(SOUND_WAV, sr=None)
     hop_length = 512
     onset_env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_length)
     win_length = int(librosa.time_to_frames(TEMPO_AC_SIZE, sr=sr, hop_length=hop_length))
+    
     tempogram = librosa.feature.tempogram(
         y=y,
         sr=sr,
@@ -175,7 +188,7 @@ def main():
         hop_length=hop_length,
         win_length=win_length,
     )
-    tempo, unstabilized_tempo = get_tempo(
+    tempo, unstabilized_tempo, tempo_changes = get_tempo(
         y,
         sr,
         onset_env,
@@ -190,7 +203,7 @@ def main():
     #     bpm=beat_tempo,
     #     hop_length=hop_length,
     # )
-    time_signatures, metrogram = get_time_signature(
+    time_signatures, metrogram, meter_changes = get_time_signature(
         y,
         sr,
         onset_env,
@@ -199,18 +212,8 @@ def main():
         frequencies=frequencies
     )
 
-    tempo_changes = get_change_points(
-        [round(float(value), 2) for value in tempo],
-        sr=sr,
-        hop_length=hop_length,
-    )
-    meter_changes = get_change_points(
-        [f"{beats}/{denominator}" for beats, denominator in time_signatures],
-        sr=sr,
-        hop_length=hop_length,
-    )
     print(f"Tempo changes (time, BPM): {[(round(time, 2), tempo) for time, tempo in tempo_changes]}")
-    print(f"Meter changes (time, meter): {[(round(time, 2), meter) for time, meter in meter_changes]}")
+    print(f"Meter changes (time, meter): {[(round(time, 2), f'{numerator}/{denominator}') for time, (numerator, denominator) in meter_changes]}")
 
     tempo_times = librosa.frames_to_time(
         np.arange(unstabilized_tempo.size),
