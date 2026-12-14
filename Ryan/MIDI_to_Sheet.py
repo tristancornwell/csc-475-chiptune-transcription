@@ -42,17 +42,15 @@ def set_clef(score):
 
         #Choose clef based on register
         if avg_pitch < 61:  #Below middle C
-            print(f"Pitch {avg_pitch} is less than 61 Hz")
             new_clef = clef.BassClef()
 
         else:
-            print(f"Pitch {avg_pitch} is greater than 60 Hz")
             new_clef = clef.TrebleClef()
 
         #Remove cur clefs
         for measure in part.getElementsByClass("Measure"):
-            for existing_clef in list(measure.getElementsByClass(clef.Clef)):
-                measure.remove(existing_clef)
+            for cur_clef in list(measure.getElementsByClass(clef.Clef)):
+                measure.remove(cur_clef)
 
         #Insert new clef at the beginning
         first_measure = part.getElementsByClass("Measure").first()
@@ -433,15 +431,15 @@ def set_key_sig(score):
 #Set the filename for the target MIDI file, use mido
 #To create a MidiFile object for easy access
 #Hand the MidiFile off to become a Music21 score
-filename = "duck-tales123-medfilt.mid"
+filename = "yoshis-cookie123-medfilt.mid"
 score = midi_to_score(filename)
 
 #Write an .xml of the score file
-score.write('musicxml', fp='Original.xml')
+score.write('musicxml', fp='Yoshi-Original.xml')
 
 #Give the score a title
 score.metadata = metadata.Metadata()
-score.metadata.title = "NES Transcription"
+score.metadata.title = "Yoshi's Cookie Transcription"
 score.metadata.composer = " "
 
 #Set the time signature
@@ -456,8 +454,15 @@ cleaned = clean_midi_rests(score, max_gap=0.125, extend_notes=True)
 #Estimate and set clefs
 set_clef(cleaned)
 
+#Was initially intended to simplify unnecessarily rapid notes across the song
+#Further attempts and investigation have revealed that any forms of this process
+#Diminish the accuracy of the note timings, and fundamentally alter the song
+#for part in cleaned.parts:
+#    for measure in part.getElementsByClass("Measure"):
+#        simplify_measure(measure)
+
 #Write an XML of the cleaned file
-cleaned.write("musicxml", fp="CleanedSheetMusic.xml")
+cleaned.write("musicxml", fp="Yoshi-Cleaned.xml")
 
 
 
