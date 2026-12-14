@@ -22,18 +22,18 @@
     </scaling>
   </defaults>
   <part-list>
-    <score-part id="Pe7218469c5da5ca38b6a4b69567d9281">
+    <score-part id="Pdc2d3831d37ddff12e3e4a3d60b421d0">
       <part-name>Part 1</part-name>
     </score-part>
-    <score-part id="P09e0674bd1767ca594eea22392ea889e">
+    <score-part id="P1c26b3aeec955c46c7b1f4c50562c922">
       <part-name>Part 2</part-name>
     </score-part>
-    <score-part id="Pec5efb16f587ce991739d9879d9721e0">
+    <score-part id="P874d08e75166b35984e072c97e92de25">
       <part-name>Part 3</part-name>
     </score-part>
   </part-list>
   <!--=========================== Part 1 ===========================-->
-  <part id="Pe7218469c5da5ca38b6a4b69567d9281">
+  <part id="Pdc2d3831d37ddff12e3e4a3d60b421d0">
     <!--========================= Measure 1 ==========================-->
     <measure implicit="no" number="1">
       <attributes>
@@ -4648,7 +4648,7 @@
     </measure>
   </part>
   <!--=========================== Part 2 ===========================-->
-  <part id="P09e0674bd1767ca594eea22392ea889e">
+  <part id="P1c26b3aeec955c46c7b1f4c50562c922">
     <!--========================= Measure 1 ==========================-->
     <measure implicit="no" number="1">
       <attributes>
@@ -4663,6 +4663,7 @@
         <clef>
           <sign>G</sign>
           <line>2</line>
+          <clef-octave-change>1</clef-octave-change>
         </clef>
       </attributes>
       <direction>
@@ -11528,7 +11529,7 @@
     </measure>
   </part>
   <!--=========================== Part 3 ===========================-->
-  <part id="Pec5efb16f587ce991739d9879d9721e0">
+  <part id="P874d08e75166b35984e072c97e92de25">
     <!--========================= Measure 1 ==========================-->
     <measure implicit="no" number="1">
       <attributes>
