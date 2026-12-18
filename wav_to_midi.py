@@ -58,7 +58,6 @@ def pitches_to_midi_track(midi_pitches, times, onsets, mid, tempo=500000) -> Mid
     track.append(mido.MetaMessage('set_tempo', tempo=tempo, time=0))
 
     frame_sec = times[1] - times[0]
-
     # use frames instead of seconds
     def frame_to_ticks(frame):
         return int(round(mido.second2tick(frame * frame_sec, mid.ticks_per_beat, tempo)))
