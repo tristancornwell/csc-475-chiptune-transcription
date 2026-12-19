@@ -1,12 +1,17 @@
-#Dec. 7th, 2026
+#Dec. 19th, 2026
 #Ryan N.
 #V01016168
+
+#Example usage:
+#from MIDI_to_Sheet import transcribe_MIDI
+#transcribe_MIDI("[insert filename here]")
 
 
 
 import music21 as m21
 from music21 import *
 from collections import defaultdict
+from pathlib import Path
 import copy
 
 
@@ -395,44 +400,57 @@ def set_key_sig(score):
 
 
 
+def transcribe_MIDI(filename, title=None, output_filename=None):
+    
+    #Set the filename for the target MIDI file, use mido
+    #To create a MidiFile object for easy access
+    #Hand the MidiFile off to become a Music21 score
+    score = midi_to_score(filename)
+    
+    #Give the score a title
+    score.metadata = metadata.Metadata()
+    
+    if title is None:
+        title = Path(filename).stem
+        
+    score.metadata.title = title
+    score.metadata.composer = " "
+    
+    #Set the time signature
+    score, time_sig = set_time_sig(score)
+    
+    #Set the key
+    set_key_sig(score)
+    
+    #Clean up unnecessary rests
+    cleaned = clean_midi_rests(score, max_gap=0.125, extend_notes=True)
+    
+    #Estimate and set clefs
+    set_clef(cleaned)
+    
+    #Was initially intended to simplify unnecessarily rapid notes across the song
+    #Further attempts and investigation have revealed that any forms of this process
+    #Diminish the accuracy of the note timings, and fundamentally alter the song
+    #for part in cleaned.parts:
+    #    for measure in part.getElementsByClass("Measure"):
+    #        simplify_measure(measure)
+    
+    #Write an XML of the cleaned file
+    if output_filename is None:
+        output_filename = title + "-Cleaned.xml"
+        
+    cleaned.write("musicxml", fp=output_filename)
+    
+    return cleaned
 
-#Set the filename for the target MIDI file, use mido
-#To create a MidiFile object for easy access
-#Hand the MidiFile off to become a Music21 score
-filename = "duck-tales123-medfilt.mid"
-score = midi_to_score(filename)
-
-#Write an .xml of the score file
-score.write('musicxml', fp='DuckTales-Original.xml')
-
-#Give the score a title
-score.metadata = metadata.Metadata()
-score.metadata.title = "DuckTales Transcription"
-score.metadata.composer = " "
-
-#Set the time signature
-score, time_sig = set_time_sig(score)
-
-#Set the key
-set_key_sig(score)
-
-#Clean up unnecessary rests
-cleaned = clean_midi_rests(score, max_gap=0.125, extend_notes=True)
-
-#Estimate and set clefs
-set_clef(cleaned)
-
-#Was initially intended to simplify unnecessarily rapid notes across the song
-#Further attempts and investigation have revealed that any forms of this process
-#Diminish the accuracy of the note timings, and fundamentally alter the song
-#for part in cleaned.parts:
-#    for measure in part.getElementsByClass("Measure"):
-#        simplify_measure(measure)
-
-#Write an XML of the cleaned file
-cleaned.write("musicxml", fp="DuckTales-Cleaned.xml")
 
 
+#Only execute automatically when running the file directly
+if __name__ == "__main__":
+
+    #Ask for a filename & execute
+    filename = input("Please enter a MIDI filename: ")
+    transcribe_MIDI(filename)
 
 
 
