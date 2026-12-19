@@ -10,6 +10,7 @@ import numpy as np
 import librosa
 import mido
 from mido import Message, MidiFile, MidiTrack
+from MIDI_to_Sheet import transcribe_MIDI
 
 FRAME_LENGTH = 1024
 HOP_LENGTH = 128
@@ -98,6 +99,13 @@ def main() -> int:
     os.makedirs(os.path.dirname("generated_midis/"), exist_ok=True) # make new dir if needed
     midi_output.save(filename=f"generated_midis/{sys.argv[-1]}")
     print(f"MIDI file saved successfully as '{sys.argv[-1]}'")
+    # render midi file into a score
+    os.makedirs(os.path.dirname("generated_scores/"), exist_ok=True) # make new dir if needed
+    transcribe_MIDI(filename=f"generated_midis/{sys.argv[-1]}",
+                    title=f"{sys.argv[-1][:-4]}",
+                    output_filename=f"generated_scores/{sys.argv[-1][:-4]}.xml")
+    print(f"XML file saved successfully as '{sys.argv[-1][:-4]}.xml'")
+
     return 0
     
 if __name__ == '__main__':
