@@ -11,6 +11,7 @@ import numpy as np
 import librosa
 import mido
 from mido import Message, MidiFile, MidiTrack
+from MIDI_to_Sheet import transcribe_MIDI
 
 from Rafael.tempo_beat import get_tempo_and_meter_changes
 
@@ -139,8 +140,16 @@ def main() -> int:
         
     # output new midi file
     os.makedirs(os.path.dirname("generated_midis/"), exist_ok=True) # make new dir if needed
+
     midi_output.save(filename=f"generated_midis/{midi_filename}")
     print(f"MIDI file saved successfully as '{midi_filename}'")
+    # render midi file into a score
+    os.makedirs(os.path.dirname("generated_scores/"), exist_ok=True) # make new dir if needed
+    transcribe_MIDI(filename=f"generated_midis/{midi_filename}",
+                    title=f"{midi_filename[:-4]}",
+                    output_filename=f"generated_scores/{midi_filename[:-4]}.xml")
+    print(f"XML file saved successfully as '{midi_filename[:-4]}.xml'")
+
     return 0
     
 if __name__ == '__main__':
