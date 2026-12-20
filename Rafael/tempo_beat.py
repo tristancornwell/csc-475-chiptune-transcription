@@ -73,7 +73,7 @@ def get_tempo(
         hop_length=hop_length,
         aggregate=None,
     )
-    print(f"Initial tempo estimate: {[(round(time, 2), tempo) for time, tempo in get_change_points([round(float(x), 2) for x in tempo], sr, hop_length)]}")
+    # print(f"Initial tempo estimate: {[(round(time, 2), tempo) for time, tempo in get_change_points([round(float(x), 2) for x in tempo], sr, hop_length)]}")
 
     min_change_frames = max(
         1,
@@ -182,8 +182,8 @@ def get_tempo_and_meter_changes(y, sr, hop_length=512):
 
 def main():
     # SOUND_WAV = "data/093_DuckTales_06_07TheMoon.wav"
-    # SOUND_WAV = r"data\191_Kirby_sAdventure_41_42KirbysDreamLandTitleScreen.wav"
-    SOUND_WAV = r"data\394_Yoshi_sCookie_07_081PMusicTypeD.wav"
+    SOUND_WAV = r"data\191_Kirby_sAdventure_41_42KirbysDreamLandTitleScreen.wav"
+    # SOUND_WAV = r"data\394_Yoshi_sCookie_07_081PMusicTypeD.wav"
     y, sr = librosa.load(SOUND_WAV, sr=None)
     hop_length = 512
     onset_env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_length)

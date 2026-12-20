@@ -4,3 +4,7 @@
 **/*.png
 .vscode
 **/__pycache__/
+
+generated_midis/*
+generated_wavs/*
+generated_scores/*

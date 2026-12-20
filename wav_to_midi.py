@@ -5,14 +5,12 @@
 # python wav_to_midi.py data/Separated\ Tracks/DuckTales/093_DuckTales_06_07TheMoon_Track1.wav data/Separated\ Tracks/DuckTales/093_DuckTales_06_07TheMoon_Track2.wav duck-tales-1and2.mid
 
 from dataclasses import dataclass
-import enum
 import sys
 import os
 import numpy as np
 import librosa
 import mido
 from mido import Message, MidiFile, MidiTrack
-from typing import Any
 
 from Rafael.tempo_beat import get_tempo_and_meter_changes
 
@@ -80,42 +78,55 @@ class NoteOffEvent(Event):
 def pitches_to_midi_track(sr, midi_pitches, times, onsets, mid, tempo_changes = [(0, 120)], meter_changes = [(0, (4, 4))]) -> MidiTrack:
     track = MidiTrack()
     converted_tempo_changes = [(time, mido.bpm2tempo(bpm)) for time, bpm in tempo_changes]
-    first_tempo = converted_tempo_changes[1]
+    first_tempo = converted_tempo_changes[0][1]
     segmented_pitches = segment_notes(midi_pitches, onsets)
     tempo_changes_frames = [TempoEvent(time, tempo) for time, tempo in converted_tempo_changes]
     pitch_events = [NoteOnEvent(librosa.frames_to_time(start, sr=sr, hop_length=HOP_LENGTH), pitch) for start, end, pitch in segmented_pitches] + [NoteOffEvent(librosa.frames_to_time(end, sr=sr, hop_length=HOP_LENGTH), pitch) for start, end, pitch in segmented_pitches]
     meter_changes_frames = [MeterEvent(time, meter) for time, meter in meter_changes]
-    events = sorted(tempo_changes_frames + pitch_events + meter_changes_frames, key=lambda e: e.time)
+    event_priority = {TempoEvent: 0, MeterEvent: 1, NoteOffEvent: 2, NoteOnEvent: 3}
+    events = sorted(
+        tempo_changes_frames + pitch_events + meter_changes_frames,
+        key=lambda event: (event.time, event_priority[type(event)]),
+    )
 
-    # default tempo is 500000 = 120 BPM
-    track.append(mido.MetaMessage('set_tempo', tempo=first_tempo, time=0))
-
+    last_time = 0
+    tempo = first_tempo
     # add new notes on pitch changes, and split sequential same-pitch notes using onsets
     for event in events:
+        delta = mido.second2tick(second=event.time - last_time, ticks_per_beat=mid.ticks_per_beat, tempo=tempo)
+        if isinstance(event, TempoEvent):
+            tempo = event.tempo
+            track.append(mido.MetaMessage('set_tempo', tempo=tempo, time=delta))
+        if isinstance(event, MeterEvent):
+            track.append(mido.MetaMessage('time_signature', numerator=event.meter[0], denominator=event.meter[1], time=delta))
         if isinstance(event, NoteOnEvent):
-            on = int(librosa.time_to_frames(event.time, sr=sr, hop_length=HOP_LENGTH))
-            track.append(Message('note_on', note=event.pitch, velocity=10, time=on - last_frame))
-            track.append(Message('note_off', note=event.pitch, velocity=0, time=duration))
-            last_frame = event.time
+            track.append(Message('note_on', note=event.pitch, velocity=10, time=delta))
+        if isinstance(event, NoteOffEvent):
+            track.append(Message('note_off', note=event.pitch, velocity=0, time=delta))
+        last_time = event.time
     return track
 
 def main() -> int:
     # error check early so no wait
-    if not sys.argv[-1].endswith(".mid"):
+    midi_filename = sys.argv[-1].replace("\"", "").replace("'", "")
+    if not midi_filename.endswith(".mid"):
         print("Please provide an output filename ending in .mid after the input filenames")
         return 0
-    for input_file in sys.argv[1:-1]:
-        if not input_file.endswith(".wav"):
+
+    wav_files = [input_file.replace("\"", "").replace("'", "") for input_file in sys.argv[1:-1]]
+    for input_file in wav_files:
+        input_file = input_file.replace("\"", "").replace("'", "")
+        if not input_file.replace("\"", "").replace("'", "").endswith(".wav"):
             print("Please input only .wav files")
             return 0
 
     # get tempo and meter, assume last file is the non-separated track for tempo/meter detection
-    (wav_input, srate) = librosa.load(sys.argv[-1])
+    (wav_input, srate) = librosa.load(wav_files[-1])
     tempo_changes, meter_changes = get_tempo_and_meter_changes(wav_input, srate, hop_length=512)
 
     # do actual work here
     midi_output = MidiFile()
-    for input_file in sys.argv[1:-2]:
+    for input_file in wav_files[:-1]:
         # load file
         (wav_input,srate) = librosa.load(input_file)
         # get midi pitches and timing
@@ -128,8 +139,8 @@ def main() -> int:
         
     # output new midi file
     os.makedirs(os.path.dirname("generated_midis/"), exist_ok=True) # make new dir if needed
-    midi_output.save(filename=f"generated_midis/{sys.argv[-1]}")
-    print(f"MIDI file saved successfully as '{sys.argv[-1]}'")
+    midi_output.save(filename=f"generated_midis/{midi_filename}")
+    print(f"MIDI file saved successfully as '{midi_filename}'")
     return 0
     
 if __name__ == '__main__':
