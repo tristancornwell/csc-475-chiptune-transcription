@@ -122,7 +122,7 @@ def main() -> int:
             return 0
 
     # get tempo and meter, assume last file is the non-separated track for tempo/meter detection
-    (wav_input, srate) = librosa.load(wav_files[-1])
+    (wav_input, srate) = librosa.load(wav_files[-1], sr=None)
     tempo_changes, meter_changes = get_tempo_and_meter_changes(wav_input, srate, hop_length=512)
 
     # do actual work here
