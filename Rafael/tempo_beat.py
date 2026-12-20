@@ -1,3 +1,5 @@
+from typing import Any
+
 import librosa
 import librosa.display
 import matplotlib.pyplot as plt
@@ -6,7 +8,8 @@ import numpy as np
 TEMPO_AC_SIZE = 8
 
 
-def get_change_points(values, sr, hop_length=512):
+
+def get_change_points(values, sr, hop_length=512) -> list[tuple[float, Any]]:
     """Convert frame-wise values into (time, value) change points."""
     values = list(values)
     if not values:
@@ -158,6 +161,23 @@ def get_time_signature(
     )
     
     return time_signatures, metrogram, meter_changes
+
+
+def get_tempo_and_meter_changes(y, sr, hop_length=512):
+    onset_env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_length)
+    tempo, unstabilized_tempo, tempo_changes = get_tempo(
+        y,
+        sr,
+        onset_env,
+        hop_length=hop_length,
+    )
+    time_signatures, metrogram, meter_changes = get_time_signature(
+        y,
+        sr,
+        onset_env,
+        hop_length=hop_length,
+    )
+    return tempo_changes, meter_changes
 
 
 def main():

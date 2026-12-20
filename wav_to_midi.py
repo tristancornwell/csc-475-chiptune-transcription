@@ -4,12 +4,17 @@
 # e.g.,
 # python wav_to_midi.py data/Separated\ Tracks/DuckTales/093_DuckTales_06_07TheMoon_Track1.wav data/Separated\ Tracks/DuckTales/093_DuckTales_06_07TheMoon_Track2.wav duck-tales-1and2.mid
 
+from dataclasses import dataclass
+import enum
 import sys
 import os
 import numpy as np
 import librosa
 import mido
 from mido import Message, MidiFile, MidiTrack
+from typing import Any
+
+from Rafael.tempo_beat import get_tempo_and_meter_changes
 
 FRAME_LENGTH = 1024
 HOP_LENGTH = 128
@@ -52,23 +57,46 @@ def segment_notes(pitches, onsets, min_frames=5, retrigger_guard=10):
         notes += [(int(start_frame), int(end_frame), int(pitches[start])) for start_frame, end_frame in zip(cuts[:-1], cuts[1:])]
     return notes
 
-def pitches_to_midi_track(midi_pitches, times, onsets, mid, tempo=500000) -> MidiTrack:
+@dataclass
+class Event:
+    time: float
+
+@dataclass
+class TempoEvent(Event):
+    tempo: int
+
+@dataclass
+class MeterEvent(Event):
+    meter: tuple[int, int]
+
+@dataclass
+class NoteOnEvent(Event):
+    pitch: int
+
+@dataclass
+class NoteOffEvent(Event):
+    pitch: int
+
+def pitches_to_midi_track(sr, midi_pitches, times, onsets, mid, tempo_changes = [(0, 120)], meter_changes = [(0, (4, 4))]) -> MidiTrack:
     track = MidiTrack()
+    converted_tempo_changes = [(time, mido.bpm2tempo(bpm)) for time, bpm in tempo_changes]
+    first_tempo = converted_tempo_changes[1]
+    segmented_pitches = segment_notes(midi_pitches, onsets)
+    tempo_changes_frames = [TempoEvent(time, tempo) for time, tempo in converted_tempo_changes]
+    pitch_events = [NoteOnEvent(librosa.frames_to_time(start, sr=sr, hop_length=HOP_LENGTH), pitch) for start, end, pitch in segmented_pitches] + [NoteOffEvent(librosa.frames_to_time(end, sr=sr, hop_length=HOP_LENGTH), pitch) for start, end, pitch in segmented_pitches]
+    meter_changes_frames = [MeterEvent(time, meter) for time, meter in meter_changes]
+    events = sorted(tempo_changes_frames + pitch_events + meter_changes_frames, key=lambda e: e.time)
+
     # default tempo is 500000 = 120 BPM
-    track.append(mido.MetaMessage('set_tempo', tempo=tempo, time=0))
+    track.append(mido.MetaMessage('set_tempo', tempo=first_tempo, time=0))
 
-    frame_sec = times[1] - times[0]
-    # use frames instead of seconds
-    def frame_to_ticks(frame):
-        return int(round(mido.second2tick(frame * frame_sec, mid.ticks_per_beat, tempo)))
-
-    last_tick = 0
     # add new notes on pitch changes, and split sequential same-pitch notes using onsets
-    for start, end, pitch in segment_notes(midi_pitches, onsets):
-        on, off = frame_to_ticks(start), frame_to_ticks(end)
-        track.append(Message('note_on', note=pitch, velocity=10, time=on - last_tick))
-        track.append(Message('note_off', note=pitch, velocity=0, time=off - on))
-        last_tick = off
+    for event in events:
+        if isinstance(event, NoteOnEvent):
+            on = int(librosa.time_to_frames(event.time, sr=sr, hop_length=HOP_LENGTH))
+            track.append(Message('note_on', note=event.pitch, velocity=10, time=on - last_frame))
+            track.append(Message('note_off', note=event.pitch, velocity=0, time=duration))
+            last_frame = event.time
     return track
 
 def main() -> int:
@@ -80,10 +108,14 @@ def main() -> int:
         if not input_file.endswith(".wav"):
             print("Please input only .wav files")
             return 0
-        
+
+    # get tempo and meter, assume last file is the non-separated track for tempo/meter detection
+    (wav_input, srate) = librosa.load(sys.argv[-1])
+    tempo_changes, meter_changes = get_tempo_and_meter_changes(wav_input, srate, hop_length=512)
+
     # do actual work here
     midi_output = MidiFile()
-    for input_file in sys.argv[1:-1]:
+    for input_file in sys.argv[1:-2]:
         # load file
         (wav_input,srate) = librosa.load(input_file)
         # get midi pitches and timing
@@ -91,7 +123,7 @@ def main() -> int:
         # get onsets
         est_onsets = librosa.onset.onset_detect(y=wav_input, sr=srate, units='frames', hop_length=HOP_LENGTH)
         # use onsets and pitches to create track and append it
-        new_track = pitches_to_midi_track(midi_pitches, pitch_times, est_onsets, midi_output)
+        new_track = pitches_to_midi_track(srate, midi_pitches, pitch_times, est_onsets, midi_output, tempo_changes, meter_changes)
         midi_output.tracks.append(new_track)
         
     # output new midi file
