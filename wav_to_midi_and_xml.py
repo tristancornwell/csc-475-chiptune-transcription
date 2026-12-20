@@ -13,7 +13,7 @@ import mido
 from mido import Message, MidiFile, MidiTrack
 from MIDI_to_Sheet import transcribe_MIDI
 
-from Rafael.tempo_beat import get_tempo_and_meter_changes
+from Rafael.tempo_beat import get_tempo, get_tempo_and_meter_changes, get_time_signature
 
 FRAME_LENGTH = 1024
 HOP_LENGTH = 128
@@ -121,10 +121,16 @@ def main() -> int:
             print("Please input only .wav files")
             return 0
 
-    # get tempo and meter, assume last file is the non-separated track for tempo/meter detection
+    # get tempo and meter, assume last file is the non-separated track for tempo detection
     (wav_input, srate) = librosa.load(wav_files[-1], sr=None)
-    tempo_changes, meter_changes = get_tempo_and_meter_changes(wav_input, srate, hop_length=512)
+    _, _, tempo_changes = get_tempo(wav_input, srate, hop_length=512)
+    print(f"Tempo changes detected: {tempo_changes}")
 
+    # assume second to last file is the drum track
+    (wav_input, srate) = librosa.load(wav_files[-2], sr=None)
+    _, _, meter_changes = get_time_signature(wav_input, srate, hop_length=512)
+    print(f"Meter changes detected: {meter_changes}")
+    
     # do actual work here
     midi_output = MidiFile()
     for input_file in wav_files[:-1]:

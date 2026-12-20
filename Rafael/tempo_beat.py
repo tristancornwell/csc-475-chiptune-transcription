@@ -1,4 +1,6 @@
+import argparse
 from typing import Any
+from pathlib import Path
 
 import librosa
 import librosa.display
@@ -46,7 +48,7 @@ def plot_tempogram(tempogram, frequencies, sr, hop_length, title, filename):
 def get_tempo(
     y,
     sr,
-    onset_envelope,
+    onset_envelope=None,
     tempogram=None,
     hop_length=512,
 ):
@@ -65,6 +67,9 @@ def get_tempo(
         If return_unstabilized is True, also returns the original frame-wise
         estimates before stabilization.
     """
+    if onset_envelope is None:
+        onset_envelope = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_length)
+
     tempo = librosa.feature.tempo(
         y=y,
         sr=sr,
@@ -104,7 +109,7 @@ def get_tempo(
 def get_time_signature(
     y,
     sr,
-    onset_envelope,
+    onset_envelope=None,
     hop_length=512,
     hybrid_tempogram=None,
     frequencies=None,
@@ -119,6 +124,9 @@ def get_time_signature(
     short-lived meter changes. If return_metrogram is True, also return
     the unsmoothed and smoothed metrograms, and the Fourier tempogram.
     """
+    if onset_envelope is None:
+        onset_envelope = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_length)
+
     hybrid_win_length = int(
         librosa.time_to_frames(TEMPO_AC_SIZE, sr=sr, hop_length=hop_length)
     )
@@ -147,20 +155,51 @@ def get_time_signature(
     signatures = np.array([[3, 4], [4, 4], [5, 4], [7, 4], [15, 4], [15, 8]])
     time_signatures = signatures[np.argmax(metrogram, axis=0)]
     
-    start = 0
-    end = start + 1
-    while end < len(time_signatures) and np.array_equal(time_signatures[end], time_signatures[start]):
-        end += 1
-    if end < len(time_signatures) and end - start < librosa.time_to_frames(1.0, sr=sr, hop_length=hop_length):
-        time_signatures[start:end] = time_signatures[end + 1]
-        
     meter_changes = get_change_points(
-        [(beats, denominator) for beats, denominator in time_signatures],
+        [(int(beats), int(denominator)) for beats, denominator in time_signatures],
         sr=sr,
         hop_length=hop_length,
     )
-    
-    return time_signatures, metrogram, meter_changes
+
+    if len(meter_changes) > 1:
+        # ignore pickup measures at the beginning of the piece
+        if meter_changes[1][0] < 1.0:
+            meter_changes.pop(0)
+
+        meter_changes[0] = (0.0, meter_changes[0][1])
+
+        # remove meter changes that quickly revert back to the previous meter
+        filtered_meter_changes = [meter_changes[0]]
+        skipped = False
+        for i in range(1, len(meter_changes)):
+            if skipped:
+                skipped = False
+                continue
+
+            time, meter = meter_changes[i]
+            prev_time, prev_meter = filtered_meter_changes[-1]
+
+            if i + 1 < len(meter_changes):
+                next_time, next_meter = meter_changes[i + 1]
+                if next_meter == prev_meter and (next_time - time) < 2.0:
+                    skipped = True
+                    continue
+
+            if i + 1 == len(meter_changes):
+                next_time = librosa.frames_to_time(
+                    len(time_signatures),
+                    sr=sr,
+                    hop_length=hop_length
+                )
+
+            if next_time - time < 0.5:
+                continue
+
+            filtered_meter_changes.append((time, meter))
+    else:
+        filtered_meter_changes = meter_changes
+
+    return time_signatures, metrogram, filtered_meter_changes
 
 
 def get_tempo_and_meter_changes(y, sr, hop_length=512):
@@ -181,9 +220,32 @@ def get_tempo_and_meter_changes(y, sr, hop_length=512):
 
 
 def main():
-    # SOUND_WAV = "data/093_DuckTales_06_07TheMoon.wav"
-    SOUND_WAV = r"data\191_Kirby_sAdventure_41_42KirbysDreamLandTitleScreen.wav"
-    # SOUND_WAV = r"data\394_Yoshi_sCookie_07_081PMusicTypeD.wav"
+    argparser = argparse.ArgumentParser(description="Analyze tempo and meter changes in an audio file.")
+    argparser.add_argument("audio_file", help="Path to the audio file to analyze", default="kirby")
+
+    args = argparser.parse_args()
+
+    if args.audio_file == "kirby":
+        SOUND_WAV = "data/191_Kirby_sAdventure_41_42KirbysDreamLandTitleScreen.wav"
+    elif args.audio_file == "ducktales":
+        SOUND_WAV = "data/093_DuckTales_06_07TheMoon.wav"
+    elif args.audio_file == "yoshi":
+        SOUND_WAV = "data/394_Yoshi_sCookie_07_081PMusicTypeD.wav"
+    elif args.audio_file == "mario":
+        SOUND_WAV = "data/Super_Mario_Bros_(NES)_Music_-_Underwater_Theme (trimmed by happyscribe.com).wav"
+    else:
+        SOUND_WAV = str(args.audio_file)
+
+    sound_path = Path(SOUND_WAV)
+
+    if not sound_path.name.endswith(".wav"):
+        print(f"Error: The specified audio file '{SOUND_WAV}' is not a WAV file.")
+        return
+
+    if not sound_path.exists():
+        print(f"Error: The specified audio file '{SOUND_WAV}' does not exist.")
+        return
+
     y, sr = librosa.load(SOUND_WAV, sr=None)
     hop_length = 512
     onset_env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_length)
