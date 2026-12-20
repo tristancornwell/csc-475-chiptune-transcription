@@ -10,7 +10,7 @@ import os
 import re
 import sys
 import numpy as np
-from mido import MidiFile
+from mido import MidiFile, tick2second
 from scipy.io.wavfile import write
 
 MIDI_DIR = "generated_midis"
@@ -61,26 +61,52 @@ def generate_adsr_envelope(dur, attack_pct, decay_pct, sustain_level, release_pc
 def midi_note_parser(midi_file):
     all_notes = []
     ticks_per_beat = midi_file.ticks_per_beat
+
+    # Tempo is global in MIDI; use the first track carrying tempo events.
+    tempo_track = next(
+        (track for track in midi_file.tracks if any(msg.type == 'set_tempo' for msg in track)),
+        None,
+    )
+    tempo_changes = [(0, 500000)]
+    if tempo_track is not None:
+        tick = 0
+        for msg in tempo_track:
+            tick += msg.time
+            if msg.type == 'set_tempo':
+                tempo_changes.append((tick, msg.tempo))
+    tempo_changes.sort(key=lambda change: change[0])
+
+    def tick_to_seconds(target_tick):
+        seconds = 0.0
+        previous_tick = 0
+        tempo = 500000
+        for change_tick, new_tempo in tempo_changes:
+            if change_tick > target_tick:
+                break
+            seconds += tick2second(change_tick - previous_tick, ticks_per_beat, tempo)
+            previous_tick = change_tick
+            tempo = new_tempo
+        return seconds + tick2second(target_tick - previous_tick, ticks_per_beat, tempo)
+
     for track in midi_file.tracks:
         active_notes = {}
         current_tick = 0
         track_notes = []
-        # default midi tempo (120 BPM) until a set_tempo message says otherwise
-        seconds_per_tick = (500000 / 1_000_000) / ticks_per_beat
         for msg in track:
             current_tick += msg.time
-            if msg.type == 'set_tempo':
-                seconds_per_tick = (msg.tempo / 1_000_000) / ticks_per_beat
-            elif msg.type == 'note_on' and msg.velocity > 0:
-                active_notes[msg.note] = current_tick
+            note_key = (msg.channel, msg.note) if msg.type in ('note_on', 'note_off') else None
+            if msg.type == 'note_on' and msg.velocity > 0:
+                active_notes.setdefault(note_key, []).append(tick_to_seconds(current_tick))
             elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
-                if msg.note in active_notes:
-                    start_tick = active_notes.pop(msg.note)
+                if note_key in active_notes:
+                    start_time = active_notes[note_key].pop(0)
                     track_notes.append((
                         msg.note,
-                        start_tick * seconds_per_tick,
-                        (current_tick - start_tick) * seconds_per_tick,
+                        start_time,
+                        tick_to_seconds(current_tick) - start_time,
                     ))
+                    if not active_notes[note_key]:
+                        del active_notes[note_key]
         if track_notes:
             all_notes.append(track_notes)
     return all_notes
